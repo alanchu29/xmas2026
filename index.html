@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>阿咿嗚欸喔聖誕趴</title>
+  <meta name="description" content="2026 阿咿嗚欸喔 聖誕趴!｜禮物爭奪大作戰：當日行程、小遊戲與即時排名">
+  <meta name="theme-color" content="#173d2b">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#home">
+      <span class="logo" aria-hidden="true">🎄</span>
+      <span class="brand-tx"><b>2026 阿咿嗚欸喔 聖誕趴!</b><small>禮物爭奪大作戰</small></span>
+    </a>
+    <span class="top-right">
+      <span id="mode" class="mode" hidden>🔑 關主</span>
+      <button id="me" class="me-chip" type="button" data-act="tab" data-id="me">＋ 加入遊戲</button>
+    </span>
+  </header>
+
+  <main id="view" class="view">
+    <p class="muted" style="text-align:center;padding:48px 0">載入中…</p>
+  </main>
+
+  <nav id="nav" class="nav" aria-label="主選單"></nav>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="ask" class="ask" role="dialog" aria-modal="true" aria-labelledby="ask-msg" hidden>
+    <div class="ask-box">
+      <p id="ask-msg" class="ask-msg"></p>
+      <div class="btn-row">
+        <button type="button" class="btn" data-ask="cancel">取消</button>
+        <button type="button" class="btn primary" data-ask="ok">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
