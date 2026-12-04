@@ -705,3 +705,9 @@ details.deck[open] > .deck-sum::after { transform: rotate(180deg); }
 .k-pen { color: var(--red); font-weight: 600; }
 /* 正式版：連不上伺服器 */
 .offline { position: fixed; left: 50%; top: calc(var(--head-h, 64px) + 8px); transform: translateX(-50%); z-index: 50; background: var(--red); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; box-shadow: var(--shadow); max-width: calc(100vw - 32px); text-align: center; }
+/* 喊法清單：更多喊法 */
+.call-tier li b.long { font-size: 13px; text-align: center; line-height: 1.25; padding: 0 2px; }
+.call-tier li em { font-style: normal; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.call-tier li.both { background: color-mix(in srgb, #b07fd6 18%, var(--surface)); }
+.call-tier li.swap { background: var(--gold-soft); }
+.call-legend { margin-top: 4px; }

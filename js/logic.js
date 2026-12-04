@@ -382,15 +382,52 @@ export function privileges(s) {
 
 // ── 第二關喊法清單（淘汰制）──────────────────────────
 const TIERS = ['慢', '中', '快', '很快', '超快', '極速'];
-/** 產生喊法清單：每 5 題加速一次；陷阱題（糖糖／皂皂 = 不能舔）約佔 2 成，不會出現在前 5 題 */
-export function makeCalls(count = 30, traps = false) {
+// 難度：1 簡單（只有糖／皂）、2 普通（＋反話、聯想）、3 地獄（＋一起舔、換手、陷阱）
+export const CALL_LEVELS = { 1: '簡單：只喊糖／皂', 2: '普通：＋反話、聯想', 3: '地獄：＋一起舔、換手、陷阱' };
+// 每種喊法：喊什麼、要做什麼（ans：糖／皂／兩個／換手／不動）
+export const CALL_KINDS = {
+  basic: { label: '直接', hint: '喊什麼舔什麼' },
+  neg: { label: '反話', hint: '「不要糖」→ 舔皂；「不要皂」→ 舔糖' },
+  assoc: { label: '聯想', hint: '聽描述猜是糖還是皂' },
+  both: { label: '一起舔', hint: '糖和皂同時舔' },
+  swap: { label: '換手', hint: '左右手交換，不用舔' },
+  trap: { label: '陷阱', hint: '「糖糖」「皂皂」不能動，舔了就出局' },
+};
+const ASSOC = {
+  糖: ['甜甜的', '會蛀牙的', '會黏牙的', '小朋友最愛的', '有很多口味的', '圓圓一顆的', '可以吃的', '有一根棍子的'],
+  皂: ['香香的', '會起泡的', '洗手用的', '滑滑的', '洗澡用的', '不能吃的', '浴室裡的', '泡泡很多的'],
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+/** 產生喊法清單：每 5 題加速一次；前 5 題只有直接喊，之後依難度慢慢加入其他喊法 */
+export function makeCalls(count = 30, level = 1) {
   const n = Math.min(60, Math.max(5, Math.round(count) || 30));
+  const lv = level === true ? 3 : Math.min(3, Math.max(1, Number(level) || 1)); // 舊版 traps=true 視為地獄
   const list = [];
+  let last = '';
   for (let i = 0; i < n; i++) {
     const tier = TIERS[Math.min(TIERS.length - 1, Math.floor(i / 5))];
-    const trap = traps && i >= 5 && Math.random() < 0.2;
+    // 可以出現的喊法（第 6 題起反話、第 11 題起聯想、第 16 題起地獄題）
+    const pool = [['basic', 4]];
+    if (lv >= 2 && i >= 5) pool.push(['neg', 2]);
+    if (lv >= 2 && i >= 10) pool.push(['assoc', 2]);
+    if (lv >= 3 && i >= 15) pool.push(['both', 1], ['swap', 1], ['trap', 1]);
+    let kind;
+    do {
+      let r = Math.random() * pool.reduce((a, [, w]) => a + w, 0);
+      kind = pool.find(([, w]) => (r -= w) < 0)[0];
+    } while (kind !== 'basic' && kind === last); // 特殊題不連續出現
+    last = kind;
     const base = Math.random() < 0.5 ? '糖' : '皂';
-    list.push({ call: trap ? base + base : base, tier, trap });
+    const other = base === '糖' ? '皂' : '糖';
+    const item = {
+      basic: { call: base, ans: base },
+      neg: { call: `不要${base}`, ans: other },
+      assoc: { call: pick(ASSOC[base]), ans: base },
+      both: { call: Math.random() < 0.5 ? '糖皂一起' : '都要', ans: '兩個' },
+      swap: { call: '換手', ans: '換手' },
+      trap: { call: base + base, ans: '不動' },
+    }[kind];
+    list.push({ ...item, kind, tier, trap: kind === 'trap' });
   }
   return list;
 }

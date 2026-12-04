@@ -585,9 +585,15 @@ function callerPanel(g) {
       tiers[tiers.length - 1].items.push({ ...it, no: i + 1 });
     });
     body = `<div class="calls">${tiers.map((t) => `
-      <div class="call-tier"><h4>${esc(t.tier)}</h4><ol>${t.items.map((it) => `<li class="${it.trap ? 'trap' : it.call === '糖' ? 'tang' : 'zao'}"><small>${it.no}</small><b>${esc(it.call)}</b></li>`).join('')}</ol></div>`).join('')}
+      <div class="call-tier"><h4>${esc(t.tier)}</h4><ol>${t.items.map((it) => {
+        const ans = it.ans || (it.trap ? '不動' : it.call); // 舊清單沒有 ans
+        const cls = { 糖: 'tang', 皂: 'zao', 兩個: 'both', 換手: 'swap', 不動: 'trap' }[ans] || '';
+        const show = ans === it.call ? '' : `<em>${{ 糖: '→ 舔糖', 皂: '→ 舔皂', 兩個: '→ 一起舔', 換手: '→ 換手', 不動: '→ 不能動' }[ans]}</em>`;
+        return `<li class="${cls}"><small>${it.no}</small><b class="${it.call.length > 2 ? 'long' : ''}">${esc(it.call)}</b>${show}</li>`;
+      }).join('')}</ol></div>`).join('')}
     </div>
-    <p class="muted small">共 ${list.length} 題${c.traps ? `，陷阱題 ${list.filter((x) => x.trap).length} 題（🚫 喊「糖糖」「皂皂」時不能舔，舔了就出局）` : ''}。每一組都照這份從第 1 題開始唸，標題是節奏。成績＝出局前答對的題數，全部答對就是 ${list.length}。</p>`;
+    <ul class="legend call-legend">${Object.entries(L.CALL_KINDS).filter(([k]) => list.some((x) => (x.kind || (x.trap ? 'trap' : 'basic')) === k)).map(([k, v]) => `<li><b>${v.label}</b>（${list.filter((x) => (x.kind || (x.trap ? 'trap' : 'basic')) === k).length}）：${v.hint}</li>`).join('')}</ul>
+    <p class="muted small">共 ${list.length} 題。每一組都照這份從第 1 題開始唸，標題是節奏；格子下面的小字是正確動作。成績＝出局前做對的題數，全部做對就是 ${list.length}。</p>`;
   } else {
     body = '<p class="muted small">還沒有清單，按下面的按鈕產生一份。</p>';
   }
@@ -595,7 +601,7 @@ function callerPanel(g) {
     ${body}
     <form class="call-form" data-form="gen-calls" data-gid="${g.id}">
       <label class="narrow">題數<input name="count" type="number" min="5" max="60" value="${esc(list.length || 30)}"></label>
-      <label class="check"><input type="checkbox" name="traps" ${c?.traps ? 'checked' : ''}><span>加入陷阱題</span></label>
+      <label>難度<select name="level">${Object.entries(L.CALL_LEVELS).map(([v, t]) => `<option value="${v}" ${String(c?.level || (c?.traps ? 3 : 2)) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <button class="btn">${list.length ? '重新產生' : '產生清單'}</button>
     </form>`, true);
 }
@@ -2128,8 +2134,8 @@ const FORMS = {
   async 'gen-calls'(fd, form) {
     const gid = form.dataset.gid;
     if (S.calls?.[gid]?.list?.length && !(await ask('重新產生喊法清單？已經比過的組會跟後面的組用不同清單。', '重新產生'))) return;
-    const traps = fd.get('traps') === 'on';
-    save({ [`calls/${gid}`]: { list: L.makeCalls(Number(fd.get('count')), traps), traps, at: Date.now() } })
+    const level = Number(fd.get('level')) || 2;
+    save({ [`calls/${gid}`]: { list: L.makeCalls(Number(fd.get('count')), level), level, traps: level >= 3, at: Date.now() } })
       .then(() => toast('喊法清單已產生'));
   },
   'change-pin'(fd, form) {
