@@ -1,6 +1,6 @@
 // 純計算：排名、積分（不碰畫面）
-import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js';
-import { CONFLICTS } from './cards.js';
+import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js?v=20261204b';
+import { CONFLICTS } from './cards.js?v=20261204b';
 
 const entries = (o) => Object.entries(o || {});
 const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
@@ -382,13 +382,13 @@ export function privileges(s) {
 
 // ── 第二關喊法清單（淘汰制）──────────────────────────
 const TIERS = ['慢', '中', '快', '很快', '超快', '極速'];
-// 難度：1 簡單（只有糖／皂）、2 普通（＋反話、聯想）、3 地獄（＋一起舔、換手、陷阱）
-export const CALL_LEVELS = { 1: '簡單：只喊糖／皂', 2: '普通：＋反話、聯想', 3: '地獄：＋一起舔、換手、陷阱' };
+// 難度：1 簡單（只有糖／皂）、2 普通（＋反話）、3 地獄（＋一起舔、換手、陷阱）
+export const CALL_LEVELS = { 1: '簡單：只喊糖／皂', 2: '普通：＋反話', 3: '地獄：＋反話、一起舔、換手、陷阱' };
 // 每種喊法：喊什麼、要做什麼（ans：糖／皂／兩個／換手／不動）
 export const CALL_KINDS = {
   basic: { label: '直接', hint: '喊什麼舔什麼' },
   neg: { label: '反話', hint: '「不要糖」→ 舔皂；「不要皂」→ 舔糖' },
-  assoc: { label: '聯想', hint: '聽描述猜是糖還是皂' },
+  assoc: { label: '聯想', hint: '聽描述猜是糖還是皂' }, // 已停用（太難），留著讓舊清單能顯示
   both: { label: '一起舔', hint: '糖和皂同時舔' },
   swap: { label: '換手', hint: '左右手交換，不用舔' },
   trap: { label: '陷阱', hint: '「糖糖」「皂皂」不能動，舔了就出局' },
@@ -406,11 +406,10 @@ export function makeCalls(count = 30, level = 1) {
   let last = '';
   for (let i = 0; i < n; i++) {
     const tier = TIERS[Math.min(TIERS.length - 1, Math.floor(i / 5))];
-    // 可以出現的喊法（第 6 題起反話、第 11 題起聯想、第 16 題起地獄題）
+    // 可以出現的喊法（第 6 題起反話、第 11 題起地獄題）
     const pool = [['basic', 4]];
     if (lv >= 2 && i >= 5) pool.push(['neg', 2]);
-    if (lv >= 2 && i >= 10) pool.push(['assoc', 2]);
-    if (lv >= 3 && i >= 15) pool.push(['both', 1], ['swap', 1], ['trap', 1]);
+    if (lv >= 3 && i >= 10) pool.push(['both', 1], ['swap', 1], ['trap', 1]);
     let kind;
     do {
       let r = Math.random() * pool.reduce((a, [, w]) => a + w, 0);
