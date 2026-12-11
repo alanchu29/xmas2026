@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261204b';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261204b';
-import * as L from './logic.js?v=20261204b';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261204b';
+import { createStore } from './store.js?v=20261211a';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211a';
+import * as L from './logic.js?v=20261211a';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211a';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -14,6 +14,8 @@ let store;
 let S = {};
 let tab = 'home';
 let pending = false;
+let inChange = false; // 正在處理 change 事件（見下方 change 監聽）
+let pressing = false; // 手指／滑鼠按著：這時重畫會讓按鈕被換掉、這次點擊失效
 let lastStage = '';
 const prevStatus = {};
 const openDetails = new Set(); // 記住哪些 <details> 是展開的，重新繪製時保持狀態
@@ -250,11 +252,13 @@ function tick() {
 // 抽卡自動化：輪到的人 2 分鐘沒抽 → 自動代抽；大家抽完且第 1 名特權用完，或大家抽完後 5 分鐘 → 自動結束
 // ⚠️ 草稿模式由任何一台開著的裝置寫入；正式版要由 Apps Script 依時間判斷
 function checkDrawAuto() {
-  if (!store || autoEnding) return;
+  if (!store || autoEnding || !store.fresh()) return;
   const di = L.drawInfo(S);
   if (di.status !== 'open') return;
   if (di.next) {
-    if (di.turnDeadline && Date.now() >= di.turnDeadline && (isAdmin() || getMe() === di.next)) {
+    // 輪到的人自己的手機先代抽；關主的手機晚 8 秒當備援（避免兩台同時寫、卡片被蓋掉）
+    const mine = getMe() === di.next;
+    if (di.turnDeadline && Date.now() >= di.turnDeadline + (mine ? 0 : 8000) && (isAdmin() || mine)) {
       autoEnding = true;
       if (getMe() === di.next) lastDrawSeen = di.next;
       save(drawUpdates(di.next, true)).finally(() => { autoEnding = false; });
@@ -475,6 +479,12 @@ function groupScoreTable(t) {
   </section>`;
 }
 
+/** 登記成績用：照加入順序排（關主補位放最後），輸入時列不會跳動 */
+function stable(rows) {
+  const at = (r) => (r.gm ? Infinity : S.players?.[r.id]?.createdAt ?? 0);
+  return [...rows].sort((a, b) => at(a) - at(b));
+}
+
 function adminGamePanel(g, st, info) {
   const res = S.results?.[g.id] || {};
   const hint = {
@@ -506,7 +516,7 @@ function adminGamePanel(g, st, info) {
       ${t.gmCount ? `<p class="muted small">不足的組已補上關主（${t.gmCount} 位）${sc.scope === 'all' && !sc.bonus.length ? '，關主下場陪玩，不用登記成績' : '，補位成績也要登記（只用來排組內名次，關主不拿分）'}。</p>` : ''}
       ${sc.scope === 'all' ? `<p class="muted small">全場排名：每組照順序比，所有人的成績最後一起排名${sc.bonus.length ? `，再加組內加分（${sc.bonus.join('/')}）` : ''}。</p>` : ''}
       <div class="entry-groups ${editing ? 'edit' : ''}">
-        ${t.groups.map((x) => { const need = x.rows.filter((r) => !(r.gm && sc.scope === 'all' && !sc.bonus.length)); return `<div class="entry-group"><h4><span>第 ${x.no} 組</span><span class="mono">${need.filter((r) => r.result !== null).length}/${need.length}</span></h4>${x.rows.map(row).join('')}</div>`; }).join('')}
+        ${t.groups.map((x) => { const need = x.rows.filter((r) => !(r.gm && sc.scope === 'all' && !sc.bonus.length)); return `<div class="entry-group"><h4><span>第 ${x.no} 組</span><span class="mono">${need.filter((r) => r.result !== null).length}/${need.length}</span></h4>${stable(x.rows).map(row).join('')}</div>`; }).join('')}
         ${t.ungrouped.length ? `<div class="entry-group none"><h4><span>未分組</span><span>${t.ungrouped.length} 人</span></h4>${t.ungrouped.map(row).join('')}</div>` : ''}
       </div>`;
   } else {
@@ -1613,7 +1623,7 @@ function navTabs() {
 
 function render(force = false) {
   const a = document.activeElement;
-  if (!force && a && $view.contains(a) && a.matches('input, textarea, select')) { pending = true; return; }
+  if (!force && (inChange || pressing || (a && $view.contains(a) && a.matches('input, textarea, select')))) { pending = true; return; }
   pending = false;
   $mode.hidden = !isAdmin();
   const me = getMe();
@@ -1753,7 +1763,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261204b');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211a');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -2223,9 +2233,14 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   if (allowed(form.dataset.form)) FORMS[form.dataset.form]?.(new FormData(form), form);
 });
+// 離開輸入框時會先觸發 change（這一刻焦點暫時在 body）：先不要重畫，
+// 否則使用者剛點的下一格會被換掉，打的字就不見了。等焦點落定再決定要不要重畫。
 document.addEventListener('change', (e) => {
   const el = e.target.closest('[data-change]');
-  if (el && allowed(el.dataset.change)) CHANGES[el.dataset.change]?.(el);
+  if (!el || !allowed(el.dataset.change)) return;
+  inChange = true;
+  try { CHANGES[el.dataset.change]?.(el); } finally { inChange = false; }
+  setTimeout(() => { if (pending) render(); }, 0);
 });
 document.addEventListener('toggle', (e) => {
   const d = e.target;
@@ -2234,6 +2249,11 @@ document.addEventListener('toggle', (e) => {
   if (d.open) { openDetails.add(k); openDetails.delete('!' + k); } else { openDetails.delete(k); openDetails.add('!' + k); }
 }, true);
 document.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 0));
+// 按下去到放開之間不重畫（電腦上：按下時輸入框失焦→重畫→放開時按鈕已經換掉，點擊就不算數）
+document.addEventListener('pointerdown', () => { pressing = true; }, true);
+const release = () => { pressing = false; setTimeout(() => { if (pending) render(); }, 0); };
+document.addEventListener('pointerup', release, true);
+document.addEventListener('pointercancel', release, true);
 // 關主登記成績：按鍵盤的「下一個」直接跳到下一格
 document.addEventListener('keydown', (e) => {
   const el = e.target;
@@ -2254,7 +2274,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261204b');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211a');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2279,7 +2299,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261204b');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211a');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }

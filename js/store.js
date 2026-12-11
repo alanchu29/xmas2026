@@ -5,7 +5,7 @@
 //   store.reset()         → 清空資料
 // 換成 Apps Script 時，只需要另寫一個符合相同介面的 store。
 // ───────────────────────────────────────────────
-import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261204b';
+import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261211a';
 
 export async function createStore() {
   if (BACKEND === 'local') return createLocalStore();
@@ -42,6 +42,7 @@ function createLocalStore() {
 
   return {
     kind: 'local',
+    fresh: () => true,
     subscribe(fn) { subs.add(fn); fn(state); return () => subs.delete(fn); },
     async update(updates) {
       const next = structuredClone(state);
@@ -66,6 +67,8 @@ function createRemoteStore(url) {
   let state = {};
   let v = -1;
   let writing = 0;      // 寫入中的次數：這段期間的輪詢結果先不採用，避免畫面跳回舊資料
+  let syncedAt = 0;     // 上次確定拿到伺服器最新資料的時間
+  let wseq = 0;         // 寫入的序號：輪詢送出後如果有新的寫入，這次輪詢的結果就是舊的
   let polling = false;
   let timer = null;
   let failures = 0;
@@ -94,8 +97,9 @@ function createRemoteStore(url) {
     if (polling) return;
     polling = true;
     try {
+      const seq = wseq;
       const j = await call({ op: 'get', v });
-      if (!writing) accept(j);
+      if (!writing && seq === wseq) { accept(j); syncedAt = Date.now(); }
       failures = 0;
       setOffline(false);
     } catch (e) {
@@ -110,7 +114,8 @@ function createRemoteStore(url) {
     clearTimeout(timer);
     timer = setTimeout(poll, ms ?? (document.hidden ? 15000 : failures ? Math.min(10000, 2000 * failures) : 2000));
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(0); });
+  // 手機從睡眠醒來：手上的資料可能是舊的，等下一次輪詢回來前不算「最新」
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncedAt = 0; schedule(0); } });
   window.addEventListener('online', () => schedule(0));
   // 連不上時在畫面上方顯示提示
   function setOffline(on) {
@@ -129,6 +134,8 @@ function createRemoteStore(url) {
     schedule();
     return {
       kind: 'remote',
+      /** 資料夠新（6 秒內和伺服器同步過）才能做自動動作，避免醒來的手機用舊資料代抽 */
+      fresh: () => Date.now() - syncedAt < 6000,
       subscribe(fn) { subs.add(fn); fn(state); return () => subs.delete(fn); },
       async update(updates) {
         // 先在自己的畫面上套用，感覺比較快
@@ -137,10 +144,11 @@ function createRemoteStore(url) {
         state = next;
         emit();
         writing += 1;
+        wseq += 1;
         try {
           const j = await call({ op: 'update', updates });
           writing -= 1;
-          if (!writing) accept(j);
+          if (!writing) { accept(j); syncedAt = Date.now(); }
         } catch (e) {
           writing -= 1;
           v = -1; // 失敗：重新抓一次正確的資料
