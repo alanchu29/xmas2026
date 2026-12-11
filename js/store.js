@@ -5,7 +5,7 @@
 //   store.reset()         → 清空資料
 // 換成 Apps Script 時，只需要另寫一個符合相同介面的 store。
 // ───────────────────────────────────────────────
-import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261211i';
+import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261211j';
 
 export async function createStore() {
   if (BACKEND === 'local') return createLocalStore();

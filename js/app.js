@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211i';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211i';
-import * as L from './logic.js?v=20261211i';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211i';
+import { createStore } from './store.js?v=20261211j';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211j';
+import * as L from './logic.js?v=20261211j';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211j';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -135,7 +135,15 @@ function ask(msg, okLabel = '確定', danger = false, input = false) {
     box.querySelector('.ask-msg').textContent = msg;
     ok.textContent = okLabel;
     ok.classList.toggle('danger-fill', danger);
-    if (inp) { inp.hidden = !input; inp.value = ''; }
+    if (inp) {
+      const o = typeof input === 'object' ? input : {}; // { text: true, value, max }：一般文字；預設是 4 位數字
+      inp.hidden = !input;
+      inp.value = o.value || '';
+      inp.maxLength = o.max || 4;
+      inp.inputMode = o.text ? 'text' : 'numeric';
+      if (o.text) inp.removeAttribute('pattern'); else inp.setAttribute('pattern', '[0-9]*');
+      inp.classList.toggle('text', !!o.text);
+    }
     box.hidden = false;
     (input && inp ? inp : ok).focus();
     const done = (v) => {
@@ -793,7 +801,7 @@ function drawPanel() {
     <div class="sec-head"><h2 class="sec-title">抽卡順序</h2><span class="muted small">${di.done} / ${di.order.length} 已抽${di.status === 'done' ? ' · 抽卡結束' : ''}</span></div>
     <ol class="draw-order">${di.order.map((id) => `<li class="${di.draws[id] ? 'done' : id === di.next ? 'now' : ''} ${id === me ? 'me' : ''}">
       <span>${nameOf(id)}${id === me ? ' <span class="you">你</span>' : ''} ${di.privs[id] ? PRIV_SHORT[di.privs[id]] : ''}</span>
-      <span class="small">${di.draws[id] ? (di.draws[id].auto ? '⏱️ 代抽' : '✓ 已抽') : id === di.next ? (di.status === 'open' ? (di.turnDeadline ? `<span class="mono" data-deadline="${di.turnDeadline}">${L.mmss(di.turnDeadline - Date.now())}</span>` : '抽卡中') : '') : ''}</span>
+      <span class="small">${di.draws[id] && admin ? `<button class="link-btn" data-act="draw-redo" data-pid="${esc(id)}">🔁 重抽</button> ` : ''}${di.draws[id] ? (di.draws[id].auto ? '⏱️ 代抽' : '✓ 已抽') : id === di.next ? (di.status === 'open' ? (di.turnDeadline ? `<span class="mono" data-deadline="${di.turnDeadline}">${L.mmss(di.turnDeadline - Date.now())}</span>` : '抽卡中') : '') : ''}</span>
     </li>`).join('')}</ol>
   </section>`;
   return `${admin ? adminDrawPanel(di) : ''}${ended}${wakeBadge()}${mine}${crownWait}${crownBox}${orderList}`;
@@ -1019,6 +1027,7 @@ function viewAdmin() {
         <select class="pp-role ${L.role(p)}" data-change="player-role" data-pid="${esc(p.id)}" aria-label="${esc(p.name)} 的身分">
           ${Object.keys(L.ROLES).map((k) => `<option value="${k}" ${k === L.role(p) ? 'selected' : ''}>${ROLE_SHORT[k]}</option>`).join('')}
         </select>
+        <button class="icon-btn" data-act="rename-player" data-pid="${esc(p.id)}" aria-label="幫 ${esc(p.name)} 改名字">✏️</button>
         <button class="icon-btn" data-act="del-player" data-pid="${esc(p.id)}" aria-label="刪除 ${esc(p.name)}">✕</button>
       </li>`).join('') || '<li class="muted">還沒有人加入</li>'}</ul>
     ${det('add-players', '＋ 關主幫忙新增', `
@@ -1415,6 +1424,10 @@ function penaltyBox(ki) {
     }).join('')}</div>`);
 }
 // 關主幫別人登記：選到誰就帶出他目前登記的內容
+/** 挑禮物開始後：禮物名稱、介紹打錯字還是可以改（編號不變） */
+function giftFixBox(ki) {
+  return giftForForm(ki);
+}
 let giftForPid = '';
 function giftForForm(ki) {
   if (!ki.gifts.includes(giftForPid)) giftForPid = ki.gifts.find((id) => !L.hasGift(S, id)) || ki.gifts[0] || '';
@@ -1475,7 +1488,7 @@ function adminKtvPanel(ki) {
           ${pi.done ? '<button class="btn ghost" data-act="pick-undo">↩️ 取消上一個</button>' : ''}
         </div>`;
     }
-    body += `${penaltyBox(ki)}<p><button class="btn small ghost" data-act="pick-cancel">回到登記禮物</button></p>`;
+    body += `${penaltyBox(ki)}${giftFixBox(ki)}<p><button class="btn small ghost" data-act="pick-cancel">回到登記禮物</button></p>`;
   } else if (ki.status === 'open') {
     const prog = ki.voters.map((v) => ({ v, ...L.rateProgress(S, v) }));
     const doneN = prog.filter((p) => !p.left).length;
@@ -1487,7 +1500,7 @@ function adminKtvPanel(ki) {
       </div>
       ${det('ktv-progress', `👀 評分進度（${prog.length - doneN} 人還沒評完）`, `<ul class="rate-prog">${prog.map((p) => `<li class="${p.left ? '' : 'ok'}"><span>${nameOf(p.v)}</span><span class="small">${p.left ? `${p.done} / ${p.total}` : '✓ 評完'}</span></li>`).join('')}</ul>
         <p class="muted small">只看得到進度，看不到誰給了幾顆星。</p>`)}
-      ${penaltyBox(ki)}`;
+      ${penaltyBox(ki)}${giftFixBox(ki)}`;
   } else {
     body = `<p class="small muted">已揭曉。發現扣分登記錯了，可以重新開放評分修正後再揭曉一次。</p>
       <div class="btn-row"><button class="btn" data-act="ktv-reopen">↩️ 重新開放評分</button></div>${penaltyBox(ki)}`;
@@ -1772,6 +1785,29 @@ const ACTIONS = {
       && !(await ask(`重新隨機分組？${g.label}目前的分組會被打散（已登記的成績會保留）。`, '重新分組'))) return;
     save(L.randomGroupUpdates(S, gid)).then((ok) => ok && toast('分組完成'));
   },
+  async 'rename-player'(el) {
+    const pid = el.dataset.pid;
+    const p = S.players?.[pid];
+    if (!p) return;
+    const raw = await ask(`幫「${p.name}」改名字`, '改名', false, { text: true, value: p.name, max: 12 });
+    if (raw === false) return;
+    const name = cleanName(raw);
+    if (!name || name === p.name) return;
+    if (L.players(S).some((x) => x.name === name && x.id !== pid)) { toast('這個名字已經有人用了'); return; }
+    save({ [`players/${pid}/name`]: name }).then((ok) => ok && toast(`已改成「${name}」`));
+  },
+  async 'draw-redo'(el) {
+    const pid = el.dataset.pid;
+    const d = S.draws?.[pid];
+    if (!d) return;
+    const touched = (d.notes || []).some((n) => n.includes('👑'));
+    if (!(await ask(`幫「${nameOf(pid)}」整組重抽？\n他現在的卡會放回牌堆，換一組新的。${touched ? '\n\n⚠️ 第 1 名特權動過他的卡（重抽或送限制卡），重抽後這些效果會消失。' : ''}`, '整組重抽', true))) return;
+    const rest = { ...S.draws };
+    delete rest[pid];
+    const nd = L.drawFor({ ...S, draws: rest }, pid);
+    nd.notes = ['🔁 關主幫你重抽了一組新的卡'];
+    save({ [`draws/${pid}`]: nd }).then((ok) => ok && toast(`已幫 ${nameOf(pid)} 重抽`));
+  },
   async 'clear-groups'(el) {
     const g = GAMES.find((x) => x.id === el.dataset.gid);
     const n = Object.keys(S.results?.[g.id] || {}).filter((id) => !L.isGM(id)).length;
@@ -1830,7 +1866,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211i');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211j');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -2293,7 +2329,7 @@ const CHANGES = {
 // 測試工具：過了測試期限就不能用
 const TEST_ONLY = new Set(['random-results', 'clear-all-results', 'clear-players', 'reset-all', 'sim-clear', 'sim-ktv', 'sim-time']);
 const ADMIN_ONLY = new Set([
-  'status', 'random-groups', 'clear-groups', 'clear-results', 'del-player', 'reset-code', 'random-results', 'clear-all-results',
+  'status', 'random-groups', 'clear-groups', 'rename-player', 'draw-redo', 'clear-results', 'del-player', 'reset-code', 'random-results', 'clear-all-results',
   'clear-players', 'reset-all', 'sim-clear', 'sim-ktv', 'logout', 'toggle-regroup',
   'result', 'group', 'join-open',
   'add-players', 'game-info', 'change-pin', 'sim-time',
@@ -2364,7 +2400,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211i');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211j');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2389,7 +2425,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211i');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211j');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }

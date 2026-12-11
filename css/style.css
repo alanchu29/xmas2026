@@ -719,6 +719,7 @@ details.deck[open] > .deck-sum::after { transform: rotate(180deg); }
   font-size: 24px; letter-spacing: .4em; font-variant-numeric: tabular-nums;
 }
 .ask-input[hidden] { display: none; }
+.ask-input.text { text-align: left; letter-spacing: normal; font-size: 18px; }
 .code-card p { margin: 0 0 6px; }
 .code-big { font-size: 24px; letter-spacing: .15em; color: var(--pine-2); margin-left: 6px; }
 .link-btn {
