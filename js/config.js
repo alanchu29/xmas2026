@@ -27,7 +27,7 @@ export const SCHEDULE = [
   {
     id: 'lunch', time: '13:00', end: '15:00', icon: '🍲', title: '午餐＋小遊戲',
     place: '星曜雞湯', map: 'https://maps.app.goo.gl/arpVfCGC9ACbHna27',
-    desc: '餐廳已包場，共 18 鍋，少數朋友共用一鍋，座位絕對足夠。邊吃邊玩三個小遊戲，累積總分排名。',
+    desc: '餐廳已包場，共 18 鍋，邊吃邊玩三個小遊戲，累積總分排名。',
     note: '名次會直接決定等一下的購物任務！',
     games: true,
   },
