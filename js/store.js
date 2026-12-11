@@ -5,7 +5,7 @@
 //   store.reset()         → 清空資料
 // 換成 Apps Script 時，只需要另寫一個符合相同介面的 store。
 // ───────────────────────────────────────────────
-import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261211a';
+import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261211b';
 
 export async function createStore() {
   if (BACKEND === 'local') return createLocalStore();
@@ -68,15 +68,16 @@ function createRemoteStore(url) {
   let v = -1;
   let writing = 0;      // 寫入中的次數：這段期間的輪詢結果先不採用，避免畫面跳回舊資料
   let syncedAt = 0;     // 上次確定拿到伺服器最新資料的時間
-  let wseq = 0;         // 寫入的序號：輪詢送出後如果有新的寫入，這次輪詢的結果就是舊的
+  let wseq = 0;
+  let gen = 0;          // 身分的版本：換了身分，用舊身分發出去的請求回來就不採用         // 寫入的序號：輪詢送出後如果有新的寫入，這次輪詢的結果就是舊的
   let polling = false;
   let timer = null;
   let failures = 0;
   const emit = () => subs.forEach((fn) => fn(state));
   const cred = () => {
-    let pin = null; let me = null;
-    try { pin = localStorage.getItem(PIN_KEY); me = localStorage.getItem('xmas2026:me'); } catch { /* 無痕模式 */ }
-    return { pin, me };
+    let pin = null; let me = null; let code = null;
+    try { pin = localStorage.getItem(PIN_KEY); me = localStorage.getItem('xmas2026:me'); code = localStorage.getItem('xmas2026:code'); } catch { /* 無痕模式 */ }
+    return { pin, me, code };
   };
   async function call(body) {
     const res = await fetch(url, {
@@ -96,10 +97,12 @@ function createRemoteStore(url) {
   async function poll() {
     if (polling) return;
     polling = true;
+    let again = false;
     try {
-      const seq = wseq;
+      const seq = wseq; const g = gen;
       const j = await call({ op: 'get', v });
-      if (!writing && seq === wseq) { accept(j); syncedAt = Date.now(); }
+      if (!writing && seq === wseq && g === gen) { accept(j); syncedAt = Date.now(); }
+      again = g !== gen; // 途中換了身分：馬上用新身分再抓一次
       failures = 0;
       setOffline(false);
     } catch (e) {
@@ -107,7 +110,7 @@ function createRemoteStore(url) {
       if (failures >= 3) setOffline(true);
     } finally {
       polling = false;
-      schedule();
+      schedule(again ? 0 : undefined);
     }
   }
   function schedule(ms) {
@@ -145,10 +148,11 @@ function createRemoteStore(url) {
         emit();
         writing += 1;
         wseq += 1;
+        const g = gen;
         try {
           const j = await call({ op: 'update', updates });
           writing -= 1;
-          if (!writing) { accept(j); syncedAt = Date.now(); }
+          if (!writing && g === gen) { accept(j); syncedAt = Date.now(); }
         } catch (e) {
           writing -= 1;
           v = -1; // 失敗：重新抓一次正確的資料
@@ -175,7 +179,9 @@ function createRemoteStore(url) {
       },
       setPin(pin) { try { localStorage.setItem(PIN_KEY, pin); } catch { /* 無痕模式 */ } },
       /** 身分換了（加入、換人）→ 重新抓，拿到自己的機密資料 */
-      refresh() { v = -1; schedule(0); },
+      refresh() { v = -1; gen += 1; syncedAt = 0; schedule(0); },
+      /** 用名字接回身分：請後端檢查接回碼 */
+      async claim(id, code) { return !!(await call({ op: 'claim', id, code })).match; },
     };
   })();
 }

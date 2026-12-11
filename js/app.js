@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211a';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211a';
-import * as L from './logic.js?v=20261211a';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211a';
+import { createStore } from './store.js?v=20261211b';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211b';
+import * as L from './logic.js?v=20261211b';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211b';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -126,22 +126,29 @@ function wakeBadge() {
 }
 
 // 頁面內建的確認視窗（不用瀏覽器的 confirm()，手機上比較好看，預覽環境也能用）
-function ask(msg, okLabel = '確定', danger = false) {
+// input = true：多一個輸入框，按確定回傳輸入的文字（取消回傳 false）
+function ask(msg, okLabel = '確定', danger = false, input = false) {
   return new Promise((resolve) => {
     const box = $('#ask');
     const ok = box.querySelector('[data-ask="ok"]');
+    const inp = box.querySelector('.ask-input');
     box.querySelector('.ask-msg').textContent = msg;
     ok.textContent = okLabel;
     ok.classList.toggle('danger-fill', danger);
+    if (inp) { inp.hidden = !input; inp.value = ''; }
     box.hidden = false;
-    ok.focus();
+    (input && inp ? inp : ok).focus();
     const done = (v) => {
       box.hidden = true;
       box.onclick = null;
+      if (inp) inp.hidden = true;
       document.removeEventListener('keydown', onKey);
-      resolve(v);
+      resolve(v && input ? inp.value.trim() : v);
     };
-    const onKey = (e) => { if (e.key === 'Escape') done(false); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') done(false);
+      else if (e.key === 'Enter' && input && e.target === inp) { e.preventDefault(); done(true); }
+    };
     document.addEventListener('keydown', onKey);
     box.onclick = (e) => {
       const b = e.target.closest('[data-ask]');
@@ -179,6 +186,36 @@ function setMe(id) {
   let was = null;
   try { was = idStore().getItem('xmas2026:me'); id ? idStore().setItem('xmas2026:me', id) : idStore().removeItem('xmas2026:me'); } catch {}
   if (was !== (id || null)) store?.refresh?.(); // 正式版：換了身分要重新抓，才拿得到自己的任務卡
+}
+// 接回碼：每個人一組 4 位數，換手機或重開網頁時，輸入名字＋接回碼才能接回身分
+function myCode() {
+  try { return idStore().getItem('xmas2026:code') || ''; } catch { return ''; }
+}
+function setMyCode(c) {
+  try { c ? idStore().setItem('xmas2026:code', c) : idStore().removeItem('xmas2026:code'); } catch {}
+}
+const genCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+let codeWriting = false;
+/** 這台裝置的身分要帶對接回碼：還沒有碼就幫他產生；碼不對（被關主換新、或別人先設了）就登出 */
+function checkIdentity() {
+  if (isAdmin() || !store) return;
+  let id = null;
+  try { id = idStore().getItem('xmas2026:me'); } catch {}
+  const p = id && S.players?.[id];
+  if (!p || !store.fresh()) return;
+  if (!p.code) {
+    if (codeWriting) return;
+    codeWriting = true;
+    const c = genCode();
+    setMyCode(c);
+    save({ [`players/${id}/code`]: c }).finally(() => { codeWriting = false; });
+    return;
+  }
+  if (p.code === true || String(p.code) !== myCode()) {
+    setMyCode(null);
+    setMe(null);
+    toast(`「${p.name}」需要接回碼才能繼續使用，請重新輸入名字和接回碼`);
+  }
 }
 const cleanName = (v) => String(v || '').trim().replace(/\s+/g, ' ').slice(0, 12);
 const joinOpen = () => L.meta(S).joinOpen !== false;
@@ -235,6 +272,10 @@ function tick() {
   // 第 1 名特權倒數（用真實時間，不受模擬時間影響）
   document.querySelectorAll('[data-deadline]').forEach((el) => { el.textContent = L.mmss(Number(el.dataset.deadline) - Date.now()); });
   checkDrawAuto();
+  // 身分檢查：資料一同步完成就檢查（onState 只在資料有變時才跑）
+  const was = getMe();
+  checkIdentity();
+  if (was && !getMe()) render(true);
   document.querySelectorAll('[data-secs]').forEach((el) => { el.textContent = Math.max(1, Math.ceil((Number(el.dataset.secs) - Date.now()) / 1000)); });
   const rv = L.revealing(L.ktvInfo(S));
   if (revealWas && !rv) {
@@ -972,7 +1013,7 @@ function viewAdmin() {
     </label>
     <ul class="people">${ps.map((p) => `
       <li>
-        <span class="pp-name">${esc(p.name)}<small class="muted">${p.self ? '自行加入' : '關主新增'} · <span class="mono">${esc(hhmm(p.createdAt))}</span></small></span>
+        <span class="pp-name">${esc(p.name)}<small class="muted">${p.self ? '自行加入' : '關主新增'} · <span class="mono">${esc(hhmm(p.createdAt))}</span>${typeof p.code === 'string' ? ` · 🔑<button class="link-btn mono" data-act="reset-code" data-pid="${esc(p.id)}" title="換新接回碼">${esc(p.code)}</button>` : ' · <span>還沒認領</span>'}</small></span>
         <select class="pp-role ${L.role(p)}" data-change="player-role" data-pid="${esc(p.id)}" aria-label="${esc(p.name)} 的身分">
           ${Object.keys(L.ROLES).map((k) => `<option value="${k}" ${k === L.role(p) ? 'selected' : ''}>${ROLE_SHORT[k]}</option>`).join('')}
         </select>
@@ -1089,6 +1130,10 @@ function viewMe() {
       <button class="btn primary">儲存</button>
     </form>
   </section>
+  ${myCode() ? `<section class="card narrow-card code-card">
+    <p>🔑 你的接回碼 <b class="mono code-big">${esc(myCode())}</b></p>
+    <p class="muted small">換手機、清掉瀏覽器資料、或在別的 App 裡打開網頁時，輸入名字＋這組碼就能接回身分。不要給別人看；忘記了可以找關主。</p>
+  </section>` : ''}
   <section class="card narrow-card">
     <p class="muted small">不是 ${esc(p.name)}？換成別人的身分（不會刪掉 ${esc(p.name)} 的資料）。</p>
     <button class="btn ghost" data-act="leave">切換身分</button>
@@ -1691,7 +1736,9 @@ const ACTIONS = {
   tab: (el) => go(el.dataset.id),
   async leave() {
     const p = S.players?.[getMe()];
-    if (!(await ask(`切換身分？「${p?.name || ''}」的資料和成績會保留，你可以重新輸入名字。`, '切換'))) return;
+    const c = myCode();
+    if (!(await ask(`切換身分？「${p?.name || ''}」的資料和成績會保留，你可以重新輸入名字。${c ? `\n\n要換回來時需要接回碼：${c}，請先記下來。` : ''}`, '切換'))) return;
+    setMyCode(null);
     setMe(null);
     go('home');
   },
@@ -1723,6 +1770,14 @@ const ACTIONS = {
   async 'clear-results'(el) {
     const g = GAMES.find((x) => x.id === el.dataset.gid);
     if (await ask(`清除${g.label}的所有成績？`, '清除', true)) save({ [`results/${g.id}`]: null });
+  },
+  async 'reset-code'(el) {
+    const pid = el.dataset.pid;
+    const p = S.players?.[pid];
+    if (!p) return;
+    if (!(await ask(`${p.name} 的接回碼是 ${p.code}。\n\n要換一組新的嗎？正在用這個身分的手機都會被登出，要用新的碼重新接回（例如被別人冒用時）。`, '換新的'))) return;
+    const c = genCode();
+    save({ [`players/${pid}/code`]: c }).then(() => toast(`${p.name} 的新接回碼：${c}`));
   },
   async 'del-player'(el) {
     const p = S.players?.[el.dataset.pid];
@@ -1763,7 +1818,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211a');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211b');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -2022,7 +2077,27 @@ const FORMS = {
     const after = tab === 'me' ? 'home' : tab;
     const exist = L.players(S).find((p) => p.name === name);
     if (exist) {
-      if (!(await ask(`名單上已經有「${name}」，這是你嗎？`, '是我'))) return;
+      if (!exist.code) {
+        // 關主先新增的名字（還沒有接回碼）：第一次認領時產生
+        if (!(await ask(`名單上已經有「${name}」，這是你嗎？`, '是我'))) return;
+        const c = genCode();
+        setMyCode(c);
+        setMe(exist.id);
+        save({ [`players/${exist.id}/code`]: c });
+        toast(`歡迎，${name}！你的接回碼是 ${c}（在「我的」頁看得到）`);
+        go(after);
+        return;
+      }
+      const raw = await ask(`名單上已經有「${name}」。\n如果是你，請輸入你的 4 位數接回碼。\n（在你原本手機的「我的」頁；忘記了請找關主）`, '接回', false, true);
+      if (raw === false) return;
+      const c = String(raw).replace(/\D/g, '');
+      if (c.length !== 4) { toast('接回碼是 4 位數字'); return; }
+      // 看得到碼（草稿模式）就直接比對；正式版由後端檢查
+      const ok = typeof exist.code === 'string' ? exist.code === c
+        : await store.claim(exist.id, c).catch((e) => { toast(e.message); return null; });
+      if (ok === null) return;
+      if (!ok) { toast('接回碼不對，請再確認，或找關主'); return; }
+      setMyCode(c);
       setMe(exist.id);
       toast(`歡迎回來，${name}！`);
       go(after);
@@ -2030,9 +2105,11 @@ const FORMS = {
     }
     if (!joinOpen()) { toast('報名已截止，請找關主幫你加入'); return; }
     const id = uid();
+    const code = genCode();
+    setMyCode(code);
     setMe(id); // 先記住身分，資料寫入後畫面就會直接顯示已加入
-    await save({ [`players/${id}`]: { name, ...L.roleFields(String(fd.get('role') || 'member')), self: true, createdAt: Date.now() } });
-    toast(`${name}，歡迎加入！`);
+    await save({ [`players/${id}`]: { name, ...L.roleFields(String(fd.get('role') || 'member')), self: true, createdAt: Date.now(), code } });
+    toast(`${name}，歡迎加入！你的接回碼是 ${code}（在「我的」頁看得到）`);
     go(after);
   },
   rename(fd) {
@@ -2203,7 +2280,7 @@ const CHANGES = {
 // 測試工具：過了測試期限就不能用
 const TEST_ONLY = new Set(['random-results', 'clear-all-results', 'clear-players', 'reset-all', 'sim-clear', 'sim-ktv', 'sim-time']);
 const ADMIN_ONLY = new Set([
-  'status', 'random-groups', 'clear-results', 'del-player', 'random-results', 'clear-all-results',
+  'status', 'random-groups', 'clear-results', 'del-player', 'reset-code', 'random-results', 'clear-all-results',
   'clear-players', 'reset-all', 'sim-clear', 'sim-ktv', 'logout', 'toggle-regroup',
   'result', 'group', 'join-open',
   'add-players', 'game-info', 'change-pin', 'sim-time',
@@ -2274,7 +2351,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211a');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211b');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2299,7 +2376,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211a');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211b');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }
@@ -2324,6 +2401,7 @@ function onState(next) {
   try { own = sessionStorage.getItem('xmas2026:now') || ''; } catch { /* 無痕模式 */ }
   if (!own && (S.meta?.simNow || '') !== sharedSim) { sharedSim = S.meta?.simNow || ''; applySimTime(sharedSim); }
   if (isAdmin() && getMe()) setMe(null); // 關主和玩家分開：舊的分頁如果兩個都有，只留關主
+  checkIdentity();
   const me = getMe();
   const di = L.drawInfo(S);
   const inOrder = !!me && di.order.includes(me);

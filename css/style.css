@@ -711,3 +711,16 @@ details.deck[open] > .deck-sum::after { transform: rotate(180deg); }
 .call-tier li.both { background: color-mix(in srgb, #b07fd6 18%, var(--surface)); }
 .call-tier li.swap { background: var(--gold-soft); }
 .call-legend { margin-top: 4px; }
+
+/* ── 接回碼 ─────────────────────────────────── */
+.ask-input {
+  width: 100%; margin: -6px 0 18px; text-align: center;
+  font-size: 24px; letter-spacing: .4em; font-variant-numeric: tabular-nums;
+}
+.ask-input[hidden] { display: none; }
+.code-card p { margin: 0 0 6px; }
+.code-big { font-size: 24px; letter-spacing: .15em; color: var(--pine-2); margin-left: 6px; }
+.link-btn {
+  background: none; border: 0; padding: 0 2px; min-height: 0;
+  color: var(--pine-2); text-decoration: underline dotted; cursor: pointer; font-size: inherit;
+}
