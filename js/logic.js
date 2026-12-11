@@ -1,6 +1,6 @@
 // 純計算：排名、積分（不碰畫面）
-import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js?v=20261211f';
-import { CONFLICTS } from './cards.js?v=20261211f';
+import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js?v=20261211g';
+import { CONFLICTS } from './cards.js?v=20261211g';
 
 const entries = (o) => Object.entries(o || {});
 const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
@@ -290,7 +290,7 @@ export function tieGroups(s) {
 export const ROLES = {
   member: { label: '一般參加者', note: '玩小遊戲＋交換禮物，列入總召候選', tag: '' },
   'partner-ex': { label: '我是攜伴/朋友 參加交換禮物', note: '一樣要玩小遊戲＋交換禮物，只是不列入總召候選', tag: '攜伴・交換禮物' },
-  partner: { label: '我是攜伴/朋友 不參加交換禮物', note: '不玩小遊戲、不交換禮物，一起來熱鬧就好', tag: '攜伴・不交換禮物' },
+  partner: { label: '我是攜伴/朋友 不參加交換禮物', note: '不玩小遊戲、不交換禮物、不評分，一起來熱鬧就好', tag: '攜伴・不交換禮物' },
 };
 export function role(p) {
   if (!p?.partner) return 'member';
@@ -301,6 +301,8 @@ export function roleFields(r) {
 }
 export const inExchange = (p) => role(p) !== 'partner';
 export const isHostCandidate = (p) => role(p) === 'member';
+/** 可以幫禮物評分的人：有參加交換禮物的人（不交換禮物的朋友只能看） */
+export const isVoter = (s, id) => !!s.players?.[id] && inExchange(s.players[id]);
 
 // ── 卡池 ────────────────────────────────────────
 /** 某一疊卡，依 order 排序 */
@@ -580,7 +582,7 @@ export function ktvInfo(s) {
     const first = pi.order.map((p) => pi.picks[p]?.g).filter((g) => g && gifts.includes(g));
     gifts = [...first, ...gifts.filter((g) => !first.includes(g))];
   }
-  const voters = players(s).map((p) => p.id); // 所有加入的人都可以評（不能評自己）
+  const voters = players(s).filter(inExchange).map((p) => p.id); // 有交換禮物的人才能評（不能評自己）
   return {
     status: k.status || 'closed',
     focus: gifts.includes(k.focus) ? k.focus : null,
@@ -599,7 +601,7 @@ export function rateable(s) {
   return ki.status === 'open' ? ki.gifts : [];
 }
 export function canRate(s, voter, gid) {
-  if (!voter || voter === gid) return false;
+  if (!voter || voter === gid || !isVoter(s, voter)) return false;
   return rateable(s).includes(gid);
 }
 /** 某份禮物有幾個人評完（不含買的人自己） */
@@ -619,6 +621,7 @@ export function unratedVoters(s) {
 
 /** 某人的評分進度 */
 export function rateProgress(s, voter) {
+  if (!isVoter(s, voter)) return { done: 0, total: 0, left: 0 };
   const targets = rateable(s).filter((id) => id !== voter);
   const done = targets.filter((id) => rateComplete(s.ratings?.[voter]?.[id])).length;
   return { done, total: targets.length, left: targets.length - done };
@@ -635,7 +638,7 @@ export function ktvResults(s) {
   const bonusOf = (id) => (ov.anyOpen ? DAY_BONUS[(dayRank[id] ?? 999) - 1] || 0 : 0);
   const rows = ki.gifts.map((id) => {
     const rs = entries(s.ratings)
-      .filter(([v]) => v !== id && s.players?.[v])
+      .filter(([v]) => v !== id && isVoter(s, v))
       .map(([, m]) => m?.[id])
       .filter(rateComplete);
     const items = Object.fromEntries(RATE_ITEMS.map((i) => [i.k, rs.length ? round2(rs.reduce((a, r) => a + Number(r[i.k]), 0) / rs.length) : null]));

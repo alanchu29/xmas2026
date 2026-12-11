@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211f';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211f';
-import * as L from './logic.js?v=20261211f';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211f';
+import { createStore } from './store.js?v=20261211g';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211g';
+import * as L from './logic.js?v=20261211g';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211g';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -1166,7 +1166,7 @@ function giftCard(gid, ki, me, admin) {
   const focus = ki.focus === gid;
   const editing = ktvEditing.has(gid);
   let body = '';
-  if (!me) body = '';
+  if (!me || !L.isVoter(S, me)) body = '';
   else if (mine) body = '<p class="muted small">這是你的禮物，不能評自己 🙈</p>';
   else if (done && !focus && !editing) body = `<div class="rate-done"><span>${L.RATE_ITEMS.map((i) => `${SHORT[i.k]} <b>${r[i.k]}</b>★`).join(' · ')}</span><button class="btn small ghost" data-act="rate-edit" data-gid="${gid}">修改</button></div>`;
   else body = L.RATE_ITEMS.map((i) => starRow(gid, i, Number(r[i.k]) || 0)).join('') + (editing ? `<button class="btn small" data-act="rate-done" data-gid="${gid}">✓ 改好了</button>` : '');
@@ -1210,7 +1210,7 @@ function ktvRules() {
     <li>📦 挑完當場拆開，公開是誰買的和他的任務卡，大家評完這份再換下一位挑</li>
     <li>⭐ 每份禮物評三項，各 1～5 顆星：${L.RATE_ITEMS.map((i) => `<b>${i.label}</b>（${i.hint}）`).join('、')}，滿分 15</li>
     <li>🤫 揭曉前保密：只有關主看得到誰給了幾顆星；揭曉後公開每份禮物的評分（含誰評的）</li>
-    <li>🚫 不能評自己的禮物；沒交換禮物的朋友也可以幫忙評</li>
+    <li>🚫 不能評自己的禮物；只有交換禮物的人能評分，沒交換禮物的朋友在旁邊看就好</li>
     <li>🏅 白天總排名前三有加分：第 1 名 <b>+${L.DAY_BONUS[0]}</b>、第 2 名 <b>+${L.DAY_BONUS[1]}</b>、第 3 名 <b>+${L.DAY_BONUS[2]}</b>，加在禮物的平均分數上</li>
     <li>➖ 超支、遲到等扣分由關主登記，直接從該禮物的分數扣掉</li>
     <li>💀 平均最低的「一般參加者」成為 <b>2027 聖誕趴總召</b>，倒數第二成為 <b>副召</b>（攜伴的朋友不列入）</li>
@@ -1330,8 +1330,8 @@ function viewKtv() {
   }
   if (ki.status === 'pick') return adminBox + pickPanel(me, admin) + myGiftCard(me, true);
   if (ki.status === 'revealed') return adminBox + revealPanel(ki);
-  const prog = me ? L.rateProgress(S, me) : null;
-  const top = prog ? `<section class="card rate-top">
+  const prog = me && L.isVoter(S, me) ? L.rateProgress(S, me) : null;
+  const top = me && !prog ? '<p class="notice">👀 你沒有參加交換禮物，評分由交換禮物的人來評，一起看熱鬧吧！</p>' : prog ? `<section class="card rate-top">
       <div class="sec-head"><h2 class="sec-title">⭐ 幫禮物評分</h2><span class="deck-count">${prog.done} / ${prog.total}</span></div>
       <div class="bar" role="progressbar" aria-valuenow="${prog.done}" aria-valuemax="${prog.total}"><i style="width:${prog.total ? Math.round((prog.done / prog.total) * 100) : 0}%"></i></div>
       <p class="small muted">${prog.left ? `還有 <b>${prog.left}</b> 份沒評，點星星就會自動存，揭曉前都可以改` : '全部評完了 🎉 揭曉前都可以修改，等關主揭曉總召 🥁'}</p>
@@ -1503,6 +1503,7 @@ function timelineKtv() {
   }
   if (ki.status === 'open') {
     const me = getMe();
+    if (me && !L.isVoter(S, me)) return '<button class="btn small tl-btn" data-act="tab" data-id="ktv">👀 看大家的禮物</button>';
     const p = me ? L.rateProgress(S, me) : null;
     return `<button class="btn small tl-btn ${p?.left ? 'primary' : ''}" data-act="tab" data-id="ktv">⭐ 去評分${p ? `（${p.done}/${p.total}）` : ''}</button>`;
   }
@@ -1577,6 +1578,7 @@ function guideInfo() {
 
   if (!me) return null; // 還沒加入會直接看到加入畫面
   if (ki.status === 'open') {
+    if (!L.isVoter(S, me)) return { ic: '👀', title: '大家在幫禮物評分', text: '你沒有參加交換禮物，不用評分，一起看熱鬧吧！', tab: 'ktv', btn: '看禮物' };
     const p = L.rateProgress(S, me);
     return { ic: '⭐', title: `幫禮物評分（${p.done}/${p.total}）`, text: p.left ? `還有 ${p.left} 份沒評，揭曉前只有關主看得到` : '都評完了！等關主揭曉總召 🥁', tab: 'ktv', btn: '去評分', hot: p.left > 0 };
   }
@@ -1587,6 +1589,7 @@ function guideInfo() {
       const g = ki.focus;
       const lbl = `#${esc(S.gifts?.[g]?.no ?? '?')} ${esc(S.gifts?.[g]?.name || '')}`;
       if (g === me) return { ic: '📦', title: `${nameOf(ki.receiver[g])} 挑了你的禮物！`, text: '跟大家介紹一下你的任務吧', tab: 'ktv', btn: '看看' };
+      if (!L.isVoter(S, me)) return { ic: '📦', title: `${lbl} 剛拆開`, text: `${nameOf(ki.receiver[g])} 挑的，${nameOf(g)} 買的`, tab: 'ktv', btn: '看看' };
       if (!L.rateComplete(S.ratings?.[me]?.[g])) return { ic: '⭐', title: `幫 ${lbl} 評分`, text: `${nameOf(ki.receiver[g])} 剛拆開，${nameOf(g)} 買的`, tab: 'ktv', btn: '去評分', hot: true };
       return { ic: '✅', title: '這份評好了', text: pi.next ? `等關主叫下一位（${nameOf(pi.next)}）` : '全部拆完了，等關主揭曉總召 🥁', tab: 'ktv', btn: '看看' };
     }
@@ -1819,7 +1822,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211f');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211g');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -1921,6 +1924,7 @@ const ACTIONS = {
     if (!me) { toast('先加入遊戲才能評分'); return; }
     const { gid, k, v } = el.dataset;
     if (gid === me) { toast('不能評自己的禮物'); return; }
+    if (!L.isVoter(S, me)) { toast('沒有參加交換禮物的人不能評分，一起看就好'); return; }
     if (!L.canRate(S, me, gid)) { toast('評分沒有開放'); return; }
     const was = L.rateComplete(S.ratings?.[me]?.[gid]);
     save({ [`ratings/${me}/${gid}/${k}`]: Number(v) });
@@ -2352,7 +2356,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211f');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211g');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2377,7 +2381,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211f');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211g');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }
