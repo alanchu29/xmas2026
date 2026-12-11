@@ -5,7 +5,7 @@
 //   store.reset()         → 清空資料
 // 換成 Apps Script 時，只需要另寫一個符合相同介面的 store。
 // ───────────────────────────────────────────────
-import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261211c';
+import { BACKEND, APPS_SCRIPT_URL } from './config.js?v=20261211d';
 
 export async function createStore() {
   if (BACKEND === 'local') return createLocalStore();
@@ -132,6 +132,13 @@ function createRemoteStore(url) {
     document.body.appendChild(el);
   }
 
+  /** 換了身分（關主登入）：等路上的請求回來、丟掉，再用新身分抓一次 */
+  async function resync() {
+    v = -1; gen += 1; syncedAt = 0;
+    while (polling) await new Promise((r) => setTimeout(r, 50));
+    await poll();
+  }
+
   return (async () => {
     accept(await call({ op: 'get', v: -1 }));
     schedule();
@@ -168,13 +175,18 @@ function createRemoteStore(url) {
         const j = await call({ op: 'login', pin });
         if (!j.admin) return false;
         try { localStorage.setItem(PIN_KEY, pin); } catch { /* 無痕模式 */ }
-        v = -1;
-        await poll(); // 重新抓：關主看得到完整資料
+        await resync(); // 重新抓：關主看得到完整資料（還在路上的玩家版結果不採用）
         return true;
+      },
+      /** 打開網頁時確認這台裝置記的關主 PIN 還有效（可能在別的手機改過） */
+      async checkAdmin() {
+        const { pin } = cred();
+        if (!pin) return false;
+        return !!(await call({ op: 'login', pin })).admin;
       },
       logout() {
         try { localStorage.removeItem(PIN_KEY); } catch { /* 無痕模式 */ }
-        v = -1;
+        v = -1; gen += 1; syncedAt = 0;
         schedule(0);
       },
       setPin(pin) { try { localStorage.setItem(PIN_KEY, pin); } catch { /* 無痕模式 */ } },
