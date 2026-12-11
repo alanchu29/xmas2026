@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211h';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211h';
-import * as L from './logic.js?v=20261211h';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211h';
+import { createStore } from './store.js?v=20261211i';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211i';
+import * as L from './logic.js?v=20261211i';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211i';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -553,7 +553,8 @@ function adminGamePanel(g, st, info) {
     entries = `
       <div class="btn-row">
         <button class="btn small" data-act="random-groups" data-gid="${g.id}">🎲 隨機分組（每組 ${sc.size} 人）</button>
-        ${t.groups.length ? `<button class="btn small ${editing ? 'on' : ''}" data-act="toggle-regroup" data-gid="${g.id}">${editing ? '✓ 完成調整' : '🔀 調整分組'}</button>` : ''}
+        ${t.groups.length ? `<button class="btn small ${editing ? 'on' : ''}" data-act="toggle-regroup" data-gid="${g.id}">${editing ? '✓ 完成調整' : '🔀 調整分組'}</button>
+        <button class="btn small ghost" data-act="clear-groups" data-gid="${g.id}">🗑️ 清除分組</button>` : ''}
       </div>
       ${t.gmCount ? `<p class="muted small">不足的組已補上關主（${t.gmCount} 位）${sc.scope === 'all' && !sc.bonus.length ? '，關主下場陪玩，不用登記成績' : '，補位成績也要登記（只用來排組內名次，關主不拿分）'}。</p>` : ''}
       ${sc.scope === 'all' ? `<p class="muted small">全場排名：每組照順序比，所有人的成績最後一起排名${sc.bonus.length ? `，再加組內加分（${sc.bonus.join('/')}）` : ''}。</p>` : ''}
@@ -1771,6 +1772,13 @@ const ACTIONS = {
       && !(await ask(`重新隨機分組？${g.label}目前的分組會被打散（已登記的成績會保留）。`, '重新分組'))) return;
     save(L.randomGroupUpdates(S, gid)).then((ok) => ok && toast('分組完成'));
   },
+  async 'clear-groups'(el) {
+    const g = GAMES.find((x) => x.id === el.dataset.gid);
+    const n = Object.keys(S.results?.[g.id] || {}).filter((id) => !L.isGM(id)).length;
+    if (!(await ask(`清除${g.label}的分組，回到還沒分組的狀態？${n ? `\n\n這一關已經登記的 ${n} 筆成績也會一起清掉。` : ''}`, '清除分組', true))) return;
+    regrouping.delete(g.id);
+    save({ [`groups/${g.id}`]: null, [`results/${g.id}`]: null }).then((ok) => ok && toast('已清除分組'));
+  },
   async 'clear-results'(el) {
     const g = GAMES.find((x) => x.id === el.dataset.gid);
     if (await ask(`清除${g.label}的所有成績？`, '清除', true)) save({ [`results/${g.id}`]: null });
@@ -1822,7 +1830,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211h');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211i');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -2285,7 +2293,7 @@ const CHANGES = {
 // 測試工具：過了測試期限就不能用
 const TEST_ONLY = new Set(['random-results', 'clear-all-results', 'clear-players', 'reset-all', 'sim-clear', 'sim-ktv', 'sim-time']);
 const ADMIN_ONLY = new Set([
-  'status', 'random-groups', 'clear-results', 'del-player', 'reset-code', 'random-results', 'clear-all-results',
+  'status', 'random-groups', 'clear-groups', 'clear-results', 'del-player', 'reset-code', 'random-results', 'clear-all-results',
   'clear-players', 'reset-all', 'sim-clear', 'sim-ktv', 'logout', 'toggle-regroup',
   'result', 'group', 'join-open',
   'add-players', 'game-info', 'change-pin', 'sim-time',
@@ -2356,7 +2364,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211h');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211i');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2381,7 +2389,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211h');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211i');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }
