@@ -1,6 +1,6 @@
 // 純計算：排名、積分（不碰畫面）
-import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js?v=20261211b';
-import { CONFLICTS } from './cards.js?v=20261211b';
+import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js?v=20261211c';
+import { CONFLICTS } from './cards.js?v=20261211c';
 
 const entries = (o) => Object.entries(o || {});
 const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
@@ -382,22 +382,18 @@ export function privileges(s) {
 
 // ── 第二關喊法清單（淘汰制）──────────────────────────
 const TIERS = ['慢', '中', '快', '很快', '超快', '極速'];
-// 難度：1 簡單（只有糖／皂）、2 普通（＋反話）、3 地獄（＋一起舔、換手、陷阱）
-export const CALL_LEVELS = { 1: '簡單：只喊糖／皂', 2: '普通：＋反話', 3: '地獄：＋反話、一起舔、換手、陷阱' };
-// 每種喊法：喊什麼、要做什麼（ans：糖／皂／兩個／換手／不動）
+// 難度：1 簡單（只有糖／酸）、2 普通（＋反話）、3 地獄（＋一起舔、換手、陷阱）
+// 「糖」＝棒棒糖、「酸」＝酸梅（不用「梅」：聽起來像「沒」，「不要梅」會聽成「不要沒」）
+export const CALL_LEVELS = { 1: '簡單：只喊糖／酸', 2: '普通：＋反話', 3: '地獄：＋反話、一起舔、換手、陷阱' };
+// 每種喊法：喊什麼、要做什麼（ans：糖／酸／兩個／換手／不動；舊清單可能有「皂」）
 export const CALL_KINDS = {
-  basic: { label: '直接', hint: '喊什麼舔什麼' },
-  neg: { label: '反話', hint: '「不要糖」→ 舔皂；「不要皂」→ 舔糖' },
-  assoc: { label: '聯想', hint: '聽描述猜是糖還是皂' }, // 已停用（太難），留著讓舊清單能顯示
-  both: { label: '一起舔', hint: '糖和皂同時舔' },
+  basic: { label: '直接', hint: '「糖」→ 舔棒棒糖；「酸」→ 舔酸梅' },
+  neg: { label: '反話', hint: '「不要糖」→ 舔酸梅；「不要酸」→ 舔棒棒糖' },
+  assoc: { label: '聯想', hint: '聽描述猜是哪一個' }, // 已停用（太難），留著讓舊清單能顯示
+  both: { label: '一起舔', hint: '棒棒糖和酸梅同時舔' },
   swap: { label: '換手', hint: '左右手交換，不用舔' },
-  trap: { label: '陷阱', hint: '「糖糖」「皂皂」不能動，舔了就出局' },
+  trap: { label: '陷阱', hint: '「糖糖」「酸酸」不能動，舔了就出局' },
 };
-const ASSOC = {
-  糖: ['甜甜的', '會蛀牙的', '會黏牙的', '小朋友最愛的', '有很多口味的', '圓圓一顆的', '可以吃的', '有一根棍子的'],
-  皂: ['香香的', '會起泡的', '洗手用的', '滑滑的', '洗澡用的', '不能吃的', '浴室裡的', '泡泡很多的'],
-};
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
 /** 產生喊法清單：每 5 題加速一次；前 5 題只有直接喊，之後依難度慢慢加入其他喊法 */
 export function makeCalls(count = 30, level = 1) {
   const n = Math.min(60, Math.max(5, Math.round(count) || 30));
@@ -416,13 +412,12 @@ export function makeCalls(count = 30, level = 1) {
       kind = pool.find(([, w]) => (r -= w) < 0)[0];
     } while (kind !== 'basic' && kind === last); // 特殊題不連續出現
     last = kind;
-    const base = Math.random() < 0.5 ? '糖' : '皂';
-    const other = base === '糖' ? '皂' : '糖';
+    const base = Math.random() < 0.5 ? '糖' : '酸';
+    const other = base === '糖' ? '酸' : '糖';
     const item = {
       basic: { call: base, ans: base },
       neg: { call: `不要${base}`, ans: other },
-      assoc: { call: pick(ASSOC[base]), ans: base },
-      both: { call: Math.random() < 0.5 ? '糖皂一起' : '都要', ans: '兩個' },
+      both: { call: Math.random() < 0.5 ? '糖酸一起' : '都要', ans: '兩個' },
       swap: { call: '換手', ans: '換手' },
       trap: { call: base + base, ans: '不動' },
     }[kind];

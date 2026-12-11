@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211b';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211b';
-import * as L from './logic.js?v=20261211b';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211b';
+import { createStore } from './store.js?v=20261211c';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211c';
+import * as L from './logic.js?v=20261211c';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211c';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -638,8 +638,8 @@ function callerPanel(g) {
     body = `<div class="calls">${tiers.map((t) => `
       <div class="call-tier"><h4>${esc(t.tier)}</h4><ol>${t.items.map((it) => {
         const ans = it.ans || (it.trap ? '不動' : it.call); // 舊清單沒有 ans
-        const cls = { 糖: 'tang', 皂: 'zao', 兩個: 'both', 換手: 'swap', 不動: 'trap' }[ans] || '';
-        const show = ans === it.call ? '' : `<em>${{ 糖: '→ 舔糖', 皂: '→ 舔皂', 兩個: '→ 一起舔', 換手: '→ 換手', 不動: '→ 不能動' }[ans]}</em>`;
+        const cls = { 糖: 'tang', 酸: 'suan', 皂: 'zao', 兩個: 'both', 換手: 'swap', 不動: 'trap' }[ans] || '';
+        const show = ans === it.call && ans !== '酸' ? '' : `<em>${{ 糖: '→ 舔糖', 酸: '→ 舔酸梅', 皂: '→ 舔皂', 兩個: '→ 一起舔', 換手: '→ 換手', 不動: '→ 不能動' }[ans] || ''}</em>`;
         return `<li class="${cls}"><small>${it.no}</small><b class="${it.call.length > 2 ? 'long' : ''}">${esc(it.call)}</b>${show}</li>`;
       }).join('')}</ol></div>`).join('')}
     </div>
@@ -1818,7 +1818,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211b');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211c');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -2351,7 +2351,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211b');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211c');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2376,7 +2376,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211b');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211c');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }
