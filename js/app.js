@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211d';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211d';
-import * as L from './logic.js?v=20261211d';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211d';
+import { createStore } from './store.js?v=20261211e';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211e';
+import * as L from './logic.js?v=20261211e';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211e';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -158,8 +158,9 @@ function ask(msg, okLabel = '確定', danger = false, input = false) {
   });
 }
 
+/** 存檔：成功回傳 true；失敗顯示原因並回傳 false（呼叫的地方就不會再跳「已儲存」蓋掉失敗訊息） */
 function save(updates) {
-  return store.update(updates).catch((e) => { console.error(e); toast('儲存失敗：' + e.message); });
+  return store.update(updates).then(() => true, (e) => { console.error(e); toast('儲存失敗：' + e.message); return false; });
 }
 
 // 草稿模式：每個分頁各自登入（sessionStorage）；正式版：記在這台裝置（localStorage），關掉再開不用重登
@@ -1744,7 +1745,7 @@ const ACTIONS = {
   },
   async 'clear-players'() {
     if (!(await ask('清空所有參加者和成績？（遊戲內容保留）', '清空', true))) return;
-    save({ players: null, results: null, groups: null }).then(() => toast('已清空參加者'));
+    save({ players: null, results: null, groups: null }).then((ok) => ok && toast('已清空參加者'));
   },
   async status(el) {
     const { gid, st } = el.dataset;
@@ -1765,7 +1766,7 @@ const ACTIONS = {
     const g = GAMES.find((x) => x.id === gid);
     if (Object.keys(S.groups?.[gid] || {}).length
       && !(await ask(`重新隨機分組？${g.label}目前的分組會被打散（已登記的成績會保留）。`, '重新分組'))) return;
-    save(L.randomGroupUpdates(S, gid)).then(() => toast('分組完成'));
+    save(L.randomGroupUpdates(S, gid)).then((ok) => ok && toast('分組完成'));
   },
   async 'clear-results'(el) {
     const g = GAMES.find((x) => x.id === el.dataset.gid);
@@ -1777,7 +1778,7 @@ const ACTIONS = {
     if (!p) return;
     if (!(await ask(`${p.name} 的接回碼是 ${p.code}。\n\n要換一組新的嗎？正在用這個身分的手機都會被登出，要用新的碼重新接回（例如被別人冒用時）。`, '換新的'))) return;
     const c = genCode();
-    save({ [`players/${pid}/code`]: c }).then(() => toast(`${p.name} 的新接回碼：${c}`));
+    save({ [`players/${pid}/code`]: c }).then((ok) => ok && toast(`${p.name} 的新接回碼：${c}`));
   },
   async 'del-player'(el) {
     const p = S.players?.[el.dataset.pid];
@@ -1791,7 +1792,7 @@ const ACTIONS = {
     for (const g of GAMES) {
       for (const p of L.gamers(S)) u[`results/${g.id}/${p.id}`] = Math.floor(Math.random() * 11);
     }
-    save(u).then(() => toast('已隨機填入成績（只影響已開放的遊戲排名）'));
+    save(u).then((ok) => ok && toast('已隨機填入成績（只影響已開放的遊戲排名）'));
   },
   async 'clear-all-results'() {
     if (await ask('清除三個遊戲的所有成績？', '清除', true)) save({ results: null });
@@ -1818,7 +1819,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211d');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211e');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -1912,7 +1913,7 @@ const ACTIONS = {
   },
   async 'reset-cards'() {
     if (!(await ask('把卡池還原成草稿？你新增或刪除的卡片都會被取代。', '還原', true))) return;
-    save(L.cardSeedUpdates(SEED_CARDS)).then(() => toast('卡池已還原'));
+    save(L.cardSeedUpdates(SEED_CARDS)).then((ok) => ok && toast('卡池已還原'));
   },
   wake() { unlockAudio(); requestWake(); },
   rate(el) {
@@ -1991,7 +1992,7 @@ const ACTIONS = {
   'ktv-nudge'() {
     const ids = L.unratedVoters(S).map((x) => x.v);
     if (!ids.length) { toast('大家都評完了'); return; }
-    save({ 'ktv/nudge': { at: Date.now(), ids } }).then(() => toast(`📣 已提醒 ${ids.length} 人：${ids.map((id) => S.players[id].name).join('、')}`));
+    save({ 'ktv/nudge': { at: Date.now(), ids } }).then((ok) => ok && toast(`📣 已提醒 ${ids.length} 人：${ids.map((id) => S.players[id].name).join('、')}`));
   },
   async 'ktv-reveal'() {
     const ki = L.ktvInfo(S);
@@ -2017,7 +2018,7 @@ const ACTIONS = {
     const me = getMe();
     if (!L.canDraw(S, me)) { toast('還沒輪到你'); return; }
     lastDrawSeen = me;
-    save(drawUpdates(me)).then(() => toast('抽好了！'));
+    save(drawUpdates(me)).then((ok) => ok && toast('抽好了！'));
   },
   async 'draw-for'(el) {
     const pid = el.dataset.pid;
@@ -2029,7 +2030,7 @@ const ACTIONS = {
     const r = L.openDrawUpdates(S);
     if (r.error) { toast(r.error); return; }
     if (!(await ask(`開始抽卡？將依目前總排名凍結 ${r.updates.draw.order.length} 人的抽卡順序和特權。`, '開始'))) return;
-    save(r.updates).then(() => toast('抽卡開始！'));
+    save(r.updates).then((ok) => ok && toast('抽卡開始！'));
   },
   async 'draw-close'() {
     const di = L.drawInfo(S);
@@ -2121,7 +2122,7 @@ const FORMS = {
     document.activeElement?.blur();
     const f = L.roleFields(String(fd.get('role') || 'member'));
     save({ [`players/${id}/name`]: name, [`players/${id}/partner`]: f.partner, [`players/${id}/exchange`]: f.exchange })
-      .then(() => toast('已更新'));
+      .then((ok) => ok && toast('已更新'));
   },
   'sim-time'(fd) {
     const v = String(fd.get('now') || '');
@@ -2161,7 +2162,7 @@ const FORMS = {
     }
     if (!added) { toast('沒有新的名字（可能重複了）'); return; }
     form.reset();
-    save(u).then(() => toast(`新增了 ${added} 位（${L.ROLES[role].label.replace(/^我是/, '')}）`));
+    save(u).then((ok) => ok && toast(`新增了 ${added} 位（${L.ROLES[role].label.replace(/^我是/, '')}）`));
   },
   'game-info'(fd, form) {
     const gid = form.dataset.gid;
@@ -2169,7 +2170,7 @@ const FORMS = {
     for (const k of ['name', 'icon', 'tagline', 'rules', 'props', 'scoring', 'unit', 'better', 'mode', 'groupSize', 'groupPoints', 'scope', 'groupBonus', 'caller']) {
       info[k] = String(fd.get(k) ?? '').trim();
     }
-    save({ [`gameInfo/${gid}`]: info }).then(() => toast('遊戲內容已儲存'));
+    save({ [`gameInfo/${gid}`]: info }).then((ok) => ok && toast('遊戲內容已儲存'));
     form.querySelector('button')?.blur();
   },
   'add-cards'(fd, form) {
@@ -2187,7 +2188,7 @@ const FORMS = {
     }
     if (!added) { toast('沒有新的卡片（可能重複了）'); return; }
     form.reset();
-    save(u).then(() => toast(`新增了 ${added} 張`));
+    save(u).then((ok) => ok && toast(`新增了 ${added} 張`));
   },
   'crown-redraw'(fd) {
     const di = L.drawInfo(S);
@@ -2202,7 +2203,7 @@ const FORMS = {
     const d = L.redraw(S, target, slot, note);
     if (!d) { toast('牌堆沒有可以換的卡了'); return; }
     const text = self ? `換掉自己的${t.label}` : `指定 ${S.players[target].name} 重抽${t.label}`;
-    save({ [`draws/${target}`]: d, ...crownUpdates('redraw', { target, slot, text, at: Date.now() }) }).then(() => toast(text));
+    save({ [`draws/${target}`]: d, ...crownUpdates('redraw', { target, slot, text, at: Date.now() }) }).then((ok) => ok && toast(text));
   },
   'crown-gift'(fd) {
     const di = L.drawInfo(S);
@@ -2216,20 +2217,20 @@ const FORMS = {
     d.limits = [...(d.limits || []), { id: card.id, text: card.text, note: card.note || '' }];
     d.notes = [...(d.notes || []), `👑 第 1 名 ${S.players[cid].name} 送你一張限制卡`];
     const text = `🎲 隨機送「${card.text}」給 ${S.players[target].name}`;
-    save({ [`draws/${target}`]: d, ...crownUpdates('gift', { target, card: card.id, text, at: Date.now() }) }).then(() => toast(text));
+    save({ [`draws/${target}`]: d, ...crownUpdates('gift', { target, card: card.id, text, at: Date.now() }) }).then((ok) => ok && toast(text));
   },
   async 'gen-calls'(fd, form) {
     const gid = form.dataset.gid;
     if (S.calls?.[gid]?.list?.length && !(await ask('重新產生喊法清單？已經比過的組會跟後面的組用不同清單。', '重新產生'))) return;
     const level = Number(fd.get('level')) || 2;
     save({ [`calls/${gid}`]: { list: L.makeCalls(Number(fd.get('count')), level), level, traps: level >= 3, at: Date.now() } })
-      .then(() => toast('喊法清單已產生'));
+      .then((ok) => ok && toast('喊法清單已產生'));
   },
   'change-pin'(fd, form) {
     const pin = String(fd.get('pin') || '').trim();
     if (pin.length < 4) { toast('PIN 至少 4 碼'); return; }
     form.reset();
-    save({ 'meta/pin': pin }).then(() => { store.setPin?.(pin); toast('PIN 已更新'); });
+    save({ 'meta/pin': pin }).then((ok) => { if (!ok) return; store.setPin?.(pin); toast('PIN 已更新'); });
   },
 };
 
@@ -2264,7 +2265,7 @@ const CHANGES = {
   },
   'join-open'(el) {
     el.blur();
-    save({ 'meta/joinOpen': el.checked }).then(() => toast(el.checked ? '已開放報名' : '報名已截止'));
+    save({ 'meta/joinOpen': el.checked }).then((ok) => ok && toast(el.checked ? '已開放報名' : '報名已截止'));
   },
   result(el) {
     const v = el.value.trim();
@@ -2351,7 +2352,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211d');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211e');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2376,7 +2377,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211d');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211e');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }
