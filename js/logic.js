@@ -1,6 +1,6 @@
 // 純計算：排名、積分（不碰畫面）
-import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js?v=20261211g';
-import { CONFLICTS } from './cards.js?v=20261211g';
+import { GAMES, DEFAULT_PIN, PRIVILEGE } from './config.js?v=20261211h';
+import { CONFLICTS } from './cards.js?v=20261211h';
 
 const entries = (o) => Object.entries(o || {});
 const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));

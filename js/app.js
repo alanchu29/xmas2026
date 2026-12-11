@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211g';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211g';
-import * as L from './logic.js?v=20261211g';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211g';
+import { createStore } from './store.js?v=20261211h';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211h';
+import * as L from './logic.js?v=20261211h';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211h';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -1212,7 +1212,7 @@ function ktvRules() {
     <li>🤫 揭曉前保密：只有關主看得到誰給了幾顆星；揭曉後公開每份禮物的評分（含誰評的）</li>
     <li>🚫 不能評自己的禮物；只有交換禮物的人能評分，沒交換禮物的朋友在旁邊看就好</li>
     <li>🏅 白天總排名前三有加分：第 1 名 <b>+${L.DAY_BONUS[0]}</b>、第 2 名 <b>+${L.DAY_BONUS[1]}</b>、第 3 名 <b>+${L.DAY_BONUS[2]}</b>，加在禮物的平均分數上</li>
-    <li>➖ 超支、遲到等扣分由關主登記，直接從該禮物的分數扣掉</li>
+    <li>➖ 低於預算、超支、遲到等扣分由關主登記，直接從該禮物的分數扣掉</li>
     <li>💀 平均最低的「一般參加者」成為 <b>2027 聖誕趴總召</b>，倒數第二成為 <b>副召</b>（攜伴的朋友不列入）</li>
     <li>⚖️ 同分時，白天遊戲總排名比較後面的人排在後面；再同分由關主決定</li>
   </ul>`;
@@ -1404,12 +1404,12 @@ function revealPanel(ki) {
   return hostCard + viceCard + best + table + detail;
 }
 function penaltyBox(ki) {
-  return det('ktv-penalty', '➖ 扣分登記（超支、遲到）', `<p class="muted small">從該禮物的平均分數（滿分 15）直接扣掉。</p>
+  return det('ktv-penalty', '➖ 扣分登記（預算、遲到）', `<p class="muted small">從該禮物的平均分數（滿分 15）直接扣掉。</p>
     <div class="pen-list">${ki.gifts.map((id) => {
       const p = S.penalty?.[id] || {};
       return `<div class="pen-row"><span class="nm">${nameOf(id)}</span>
         <input type="number" inputmode="decimal" step="any" min="0" value="${esc(p.pts ?? '')}" placeholder="0" data-change="penalty" data-pid="${esc(id)}" data-f="pts" aria-label="${nameOf(id)} 扣幾分">
-        <input value="${esc(p.note || '')}" placeholder="原因（例：超支）" maxlength="20" data-change="penalty" data-pid="${esc(id)}" data-f="note" aria-label="${nameOf(id)} 扣分原因">
+        <input value="${esc(p.note || '')}" placeholder="原因（例：超支、低於預算）" maxlength="20" data-change="penalty" data-pid="${esc(id)}" data-f="note" aria-label="${nameOf(id)} 扣分原因">
       </div>`;
     }).join('')}</div>`);
 }
@@ -1822,7 +1822,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211g');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261211h');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -2356,7 +2356,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211g');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211h');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2381,7 +2381,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211g');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211h');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }
