@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261211j';
-import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261211j';
-import * as L from './logic.js?v=20261211j';
-import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261211j';
+import { createStore } from './store.js?v=20261212a';
+import { EVENT, SCHEDULE, RULES, REMINDERS, GAMES, PRIVILEGE, PRIVILEGE_RULES } from './config.js?v=20261212a';
+import * as L from './logic.js?v=20261212a';
+import { DECKS, SEED_CARDS, CARDS_VERSION, CONFLICTS } from './cards.js?v=20261212a';
 
 // ── 基本工具 ─────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
@@ -226,6 +226,25 @@ function checkIdentity() {
     toast(`「${p.name}」需要接回碼才能繼續使用，請重新輸入名字和接回碼`);
   }
 }
+// 禮物編號重複（兩支手機幾乎同時登記，挑到同一個號碼）：
+// 關主的手機自動把比較晚登記的那份改成新號碼，並提醒去改禮物上寫的號碼（只在開始挑禮物前）
+let giftFixing = false;
+function fixGiftNos() {
+  if (!isAdmin() || giftFixing || !store?.fresh() || L.ktvInfo(S).status !== 'closed') return;
+  const seen = new Map();
+  let dup = null;
+  Object.entries(S.gifts || {}).filter(([id, g]) => S.players?.[id] && g?.no)
+    .sort((a, b) => (a[1].at || 0) - (b[1].at || 0))
+    .forEach(([id, g]) => { if (seen.has(g.no)) dup = dup || { id, old: g.no, keep: seen.get(g.no) }; else seen.set(g.no, id); });
+  if (!dup) return;
+  const no = L.nextGiftNo(S);
+  giftFixing = true;
+  const who = S.players[dup.id].name;
+  save({ [`gifts/${dup.id}/no`]: no })
+    .then((ok) => { if (ok) alertMe(`⚠️ #${dup.old} 重複了！${who} 的禮物改成 #${no}，請把禮物上寫的號碼改掉`); })
+    .finally(() => { giftFixing = false; });
+}
+let prevMyGiftNo = null;
 const cleanName = (v) => String(v || '').trim().replace(/\s+/g, ' ').slice(0, 12);
 const joinOpen = () => L.meta(S).joinOpen !== false;
 const hhmm = (t) => (t ? new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
@@ -282,6 +301,7 @@ function tick() {
   document.querySelectorAll('[data-deadline]').forEach((el) => { el.textContent = L.mmss(Number(el.dataset.deadline) - Date.now()); });
   checkDrawAuto();
   // 身分檢查：資料一同步完成就檢查（onState 只在資料有變時才跑）
+  fixGiftNos();
   const was = getMe();
   checkIdentity();
   if (was && !getMe()) render(true);
@@ -1866,7 +1886,7 @@ const ACTIONS = {
     const base = structuredClone(S);
     base.players ||= {};
     if (L.players(base).length < 4) {
-      const { SEED_PLAYERS } = await import('./seed.js?v=20261211j');
+      const { SEED_PLAYERS } = await import('./seed.js?v=20261212a');
       const t = Date.now();
       SEED_PLAYERS.forEach((name, i) => { if (!L.players(base).some((p) => p.name === name)) base.players[uid()] = { name, createdAt: t + i }; });
     }
@@ -2400,7 +2420,7 @@ async function seedIfEmpty() {
   // 卡池是公開資料：只在第一次寫入草稿，之後由關主維護
   if (!S.meta?.cardsSeeded) await store.update({ ...L.cardSeedUpdates(SEED_CARDS), 'meta/cardsSeeded': true, 'meta/cardsVersion': CARDS_VERSION });
   else if (S.meta.cardsVersion !== CARDS_VERSION) await store.update({ ...L.cardTopUpUpdates(S, SEED_CARDS), 'meta/cardsVersion': CARDS_VERSION });
-  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261211j');
+  const { SEED_VERSION, SEED_PLAYERS, SEED_GAME_INFO } = await import('./seed.js?v=20261212a');
   if (S.meta?.seeded) {
     // 草稿期間：範例遊戲內容有新版本時，只更新遊戲內容，保留參加者與成績
     if (S.meta.seedVersion === SEED_VERSION) return;
@@ -2425,7 +2445,7 @@ async function seedRemote() {
   else if (S.meta.cardsVersion !== CARDS_VERSION) Object.assign(u, L.cardTopUpUpdates(S, SEED_CARDS), { 'meta/cardsVersion': CARDS_VERSION });
   if (!S.meta?.seeded) {
     try {
-      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261211j');
+      const { SEED_VERSION, SEED_GAME_INFO } = await import('./seed.js?v=20261212a');
       for (const [gid, info] of Object.entries(SEED_GAME_INFO)) if (!S.gameInfo?.[gid]) u[`gameInfo/${gid}`] = info;
       Object.assign(u, { 'meta/seeded': true, 'meta/seedVersion': SEED_VERSION });
     } catch { /* seed.js 已經刪掉了：遊戲內容請在關主區編輯 */ }
@@ -2451,7 +2471,12 @@ function onState(next) {
   if (!own && (S.meta?.simNow || '') !== sharedSim) { sharedSim = S.meta?.simNow || ''; applySimTime(sharedSim); }
   if (isAdmin() && getMe()) setMe(null); // 關主和玩家分開：舊的分頁如果兩個都有，只留關主
   checkIdentity();
+  fixGiftNos();
   const me = getMe();
+  // 自己的禮物編號被改了（重複時關主自動換號）→ 提醒改禮物上的號碼
+  const myNo = (me && S.gifts?.[me]?.no) || null;
+  if (!firstState && myNo && prevMyGiftNo && myNo !== prevMyGiftNo) alertMe(`🔢 你的禮物編號改成 #${myNo} 了，請把禮物上寫的號碼改掉`);
+  prevMyGiftNo = myNo;
   const di = L.drawInfo(S);
   const inOrder = !!me && di.order.includes(me);
   // 抽卡相關提醒（第一次載入不叫，避免一打開網頁就響）
